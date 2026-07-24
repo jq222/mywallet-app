@@ -15,6 +15,7 @@ export interface WalletState {
   currentNetwork: Network;
   networks: Network[];
   tokens: Token[];
+  allowedOrigins: string[]
 }
 
 export interface Network {

@@ -187,7 +187,6 @@ export const AccountManager = () => {
       account.privateKey,
       password
     ).toString(CryptoJS.enc.Utf8);
-
    const formatKey = formatAddress(decryptedPrivateKey)
    setPrivateKey(decryptedPrivateKey)
    setFormatPk(formatKey)

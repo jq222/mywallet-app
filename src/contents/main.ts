@@ -37,33 +37,42 @@ function sendResponse(requestId: string, success: boolean, data?: any, error?: s
   }, "*");
 }
 
+const WALLET_CONNECT = 'WALLET_CONNECT'
+const WALLET_GET_ACCOUNT = 'WALLET_GET_ACCOUNT'
+const WALLET_SIGN_MESSAGE = 'WALLET_SIGN_MESSAGE'
+const WALLET_DISCONNECT = 'WALLET_DISCONNECT'
+const PROVIDER_REQUEST = 'PROVIDER_REQUEST'
+const WALLET_STORE = 'WALLET_STORE'
 
 // 监听来自 DAppProvider 的请求
 window.addEventListener('message', async (event) => {
   // 验证消息
   if (!(event.source === window &&
       event.data &&
-      event.data.type === "PROVIDER_REQUEST" &&
+      (event.data.type === PROVIDER_REQUEST || event.data.type === WALLET_DISCONNECT || event.data.type === WALLET_CONNECT || event.data.type === WALLET_STORE) &&
       event.data.from === 'dappProvider')) {
     return;
   }
 
-  const { requestId, method, params = [] } = event.data;
-  console.log(`Content Script main 收到dappProvider请求 ${requestId}:`, { method, params });
+  const { type, requestId, method, params = [] } = event.data;
+  console.log(`Content Script main 收到dappProvider请求 ${requestId}:`, { method, type, params });
 
   // 转发消息到background/index.ts
   chrome.runtime.sendMessage(
     {
-      type: event.data.type,
-      requestId: event.data.requestId,
-      data: event.data.data
+      type,
+      method,
+      requestId,
+      data: event.data.data,
+      params
     },
     (response) => {
        // 处理 Background 的响应
-      console.log("收到来自 background 的响应：", response)
+      console.log("content main收到来自 background 的响应：", method, response)
+      
       if (chrome.runtime.lastError) {
         // 3. 收到 Background 的响应
-        console.error("转发消息到background失败：", chrome.runtime.lastError)
+        console.error("content main转发消息到background失败：", chrome.runtime.lastError)
          // 4. 转发响应给网页主世界 injected-helper
          window.postMessage({
           type: "PROVIDER_RESPONSE",
@@ -74,6 +83,9 @@ window.addEventListener('message', async (event) => {
          }, window.location.origin)
          return
       }
+
+      // 过滤掉异常的true值，等待真正的业务响应
+      if(response === true) return 
       
       window.postMessage({
         type: "PROVIDER_RESPONSE",
@@ -84,7 +96,7 @@ window.addEventListener('message', async (event) => {
       }, "*")
     }
   )
-
+})
   // try {
   //   const result = await chrome.storage.local.get('wallet-store')
   //   const data = result['wallet-store']
@@ -96,52 +108,7 @@ window.addEventListener('message', async (event) => {
   //   console.error('读取失败:', error)
   // }
 
-  
 
-  // try {
-  //   // 处理不同的方法
-  //   let result: any;
-
-  //   switch (method) {
-  //     case 'eth_requestAccounts':
-  //       result = await handleRequestAccounts();
-  //       break;
-      
-  //     case 'eth_accounts':
-  //       result = await handleAccounts();
-  //       break;
-      
-  //     case 'eth_chainId':
-  //       result = await handleChainId();
-  //       break;
-      
-  //     case 'eth_getBalance':
-  //       result = await handleGetBalance(params[0]);
-  //       break;
-      
-  //     case 'eth_sign':
-  //       result = await handleSignMessage(params[0]);
-  //       break;
-      
-  //     case 'eth_sendTransaction':
-  //       result = await handleSendTransaction(params[0]);
-  //       break;
-      
-  //     default:
-  //       throw new Error(`不支持的方法: ${method}`);
-  //   }
-
-    // 发送成功响应
-    // sendResponse(requestId, true, result);
-    // console.log(`✅ 请求 ${requestId} 处理成功:`, result);
-
-  // } catch (error) {
-  //   // 发送错误响应
-  //   const errorMessage = error instanceof Error ? error.message : '未知错误';
-  //   sendResponse(requestId, false, null, errorMessage);
-  //   console.error(`❌ 请求 ${requestId} 处理失败:`, errorMessage);
-  // }
-})
 
 
 
@@ -156,14 +123,3 @@ window.addEventListener('message', async (event) => {
 //     }
 //   })
 
-// async function init() {
-//   try {
-//     const result = await chrome.storage.local.get('wallet-store')
-//     const data = result['wallet-store']
-//     console.log('数据data',data.state)
-//   } catch (error) {
-//     console.error('❌ 读取失败:', error)
-//   }
-// }
-
-// init()

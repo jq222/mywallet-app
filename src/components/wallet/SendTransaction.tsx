@@ -243,7 +243,7 @@ export const SendTransaction = () => {
         )}
       </div>
 
-      {txHash ? (
+      {!txHash ? (
         <Card>
           <CardContent className="p-6 text-center">
             <CheckCircle className="w-12 h-12 mx-auto mb-4 text-green-500" />

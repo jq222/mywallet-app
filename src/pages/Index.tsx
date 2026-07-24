@@ -2,12 +2,48 @@ import { WalletDashboard } from '@/components/wallet/WalletDashboard';
 import { WalletSetup } from '@/components/wallet/WalletSetup';
 import { WalletUnlock } from '@/components/wallet/WalletUnlock';
 import { useWalletStore } from '@/stores/walletStore';
+import { useToast } from '@/hooks/use-toast';
+import { useEffect } from 'react';
 
 const Index = () => {
   const { accounts, isLocked } = useWalletStore();
-  console.log(accounts);
+  const { toast } = useToast();
   
-  
+  useEffect(()=>{
+    console.log('message.data1')
+    const msgHandler = (message) => {
+      if (message.type === 'TX_STATUS_UPDATE') {
+        console.log('message.data',message)
+        const { hash, status, message: msg } = message.data;
+        switch (status) {
+          case 'pending':
+            toast({
+              title: "交易状态",
+              description: msg
+            });
+            break;
+          case 'confirmed':
+            toast({
+              title: "交易状态",
+              description: msg
+            });
+            break;
+          case 'failed':
+            toast({
+              title: "交易状态",
+              description: msg,
+              variant: "destructive"
+            });
+            break;
+        }
+      }
+    }
+
+    // 2. 监听来自 Background 的消息
+    chrome.runtime.onMessage.addListener(msgHandler);
+    return () => chrome.runtime.onMessage.removeListener(msgHandler);
+  },[])
+
   // 如果没有账户，显示设置页面
   if (accounts.length === 0) {
     return <WalletSetup />;

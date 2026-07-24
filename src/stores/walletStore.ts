@@ -26,6 +26,7 @@ import { type Network, type Token, type WalletAccount, type WalletState, DEFAULT
 import * as bip39 from 'bip39';
 import { AES, SHA256, enc } from 'crypto-js';
 import { ethers } from 'ethers';
+import { JsonRpcProvider } from 'ethers'
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { Storage } from '@plasmohq/storage'
@@ -84,6 +85,11 @@ interface WalletStore extends WalletState {
   connect: () => Promise<WalletAccount>;
   signMessage: (message: string) => Promise<string>;
   disconnect: () => void;
+
+  // 授权域名白名单 操作方法
+  addAllowedOrigin: (origin: string) => void
+  removeAllowedOrigin: (origin: string) => void
+  clearAllOrigins: () => void
 }
 
 const initialState: WalletState = {
@@ -95,7 +101,8 @@ const initialState: WalletState = {
   password: null, // SHA256 哈希	用于后续验证密码，不存储明文密码
   currentNetwork: DEFAULT_NETWORKS[0], //当前网络 sepolia
   networks: DEFAULT_NETWORKS, // 网络列表
-  tokens: []
+  tokens: [],
+  allowedOrigins: [] // 授权域名白名单
 };
 
 export const useWalletStore = create<WalletStore>()(
@@ -103,6 +110,23 @@ export const useWalletStore = create<WalletStore>()(
   persist(
     (set, get) => ({
       ...initialState,
+
+      // 添加授权域名（连接DApp确认授权时调用）
+      addAllowedOrigin: (origin) => {
+        const list = get().allowedOrigins
+        if (!list.includes(origin)) {
+          set({ allowedOrigins: [...list, origin] })
+        }
+      },
+
+      // 移除授权域名（断开钱包时调用）
+      removeAllowedOrigin: (origin) => {
+        const list = get().allowedOrigins
+        set({ allowedOrigins: list.filter((o) => o !== origin) })
+      },
+
+      clearAllOrigins: () => set({ allowedOrigins: [] }),
+
 
       /* 先基于这个助记词种子BIP39，结合这个PBKDF2-HMAC-SHA512的算法，去得到一个这个派生种子PBKDF2，
        然后再由这个种子seed去生成这个主密钥Seed和这个主链码BIP32，再按照对应的路径去生成多对私钥和钱包地址HDWallet */
@@ -223,12 +247,13 @@ export const useWalletStore = create<WalletStore>()(
             index: existingAccounts.length
           };
 
+          // 加密密钥用原始明文密码
           const encryptedPrivateKey = AES.encrypt(wallet.privateKey, password).toString();
 
           set(state => ({
             accounts: [...state.accounts, { ...account, privateKey: encryptedPrivateKey }],
             currentAccount: account,
-            password: state.password || SHA256(password).toString()
+            password: state.password || SHA256(password).toString() //再对原始密码做SHA256哈希，存入state
           }));
 
           return account;
@@ -362,7 +387,8 @@ export const useWalletStore = create<WalletStore>()(
       getProvider: () => {
         const state = get();
         try {
-          return new ethers.JsonRpcProvider(state.currentNetwork.rpcUrl);
+          return new JsonRpcProvider(state.currentNetwork.rpcUrl);
+          // return new ethers.JsonRpcProvider(state.currentNetwork.rpcUrl);
         } catch (error) {
           console.error('Failed to create provider:', error);
           return null;

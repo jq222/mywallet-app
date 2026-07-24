@@ -7,9 +7,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { useWalletStore } from '@/stores/walletStore';
 import { Check, Copy, Eye, EyeOff, Import, Key, Wallet } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import logoImage from '../../static/logo.png';
 import { cn } from "@/lib/utils"
+const WALLET_READY = 'WALLET_READY'
 
 export const WalletSetup = () => {
   const [password, setPassword] = useState(''); //设置密码
@@ -20,9 +21,17 @@ export const WalletSetup = () => {
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [copiedMnemonic, setCopiedMnemonic] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [currentReqId, setCurrentReqId] = useState('');
 
   const { createWallet, importWallet, importPrivateKey } = useWalletStore();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const currentReqId = params.get("reqId")
+    setCurrentReqId(currentReqId)
+    console.log("拿到请求ID：", currentReqId)
+  }, [])
 
   // 创建钱包
   const handleCreateWallet = async () => {
@@ -46,7 +55,15 @@ export const WalletSetup = () => {
 
     setIsLoading(true);
     try {
-      const { mnemonic: newMnemonic } = await createWallet(password);
+      const { mnemonic: newMnemonic, account } = await createWallet(password);
+       // 3. 【触发连接的核心步骤】通知 Background 钱包已就绪，携带地址
+      await chrome.runtime.sendMessage({
+        type: WALLET_READY,
+        reqId: currentReqId,
+        method: 'create_wallet',
+        data: {account}
+      });
+
       setMnemonic(newMnemonic);
       toast({
         title: "钱包创建成功！",
